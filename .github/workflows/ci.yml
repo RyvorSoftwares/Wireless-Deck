@@ -9,11 +9,43 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: wireless-deck-${{ github.ref }}-${{ github.event.action == 'closed' && github.run_id || 'ci' }}
+  group: hosted-first-${{ github.event_name }}-wireless-deck-${{ github.ref }}-${{ github.event.action == 'closed' && github.run_id || 'ci' }}
   cancel-in-progress: false
 jobs:
-  mac-native:
+  mac-hosted:
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event.action != 'closed' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'Release' && github.event.pull_request.head.ref == 'Development' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: macos-15
+    continue-on-error: true
+    outputs:
+      verified: ${{ steps.verified.outputs.ok }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify pinned shared kit
+        run: python3 scripts/verify_kit_snapshot.py
+      - name: Prepare isolated workspace
+        run: |
+          export LIK_JOB_DIR="$RUNNER_TEMP/lik-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-mac-native"
+          echo "LIK_JOB_DIR=$LIK_JOB_DIR" >> "$GITHUB_ENV"
+          python3 vendor/Legacy-iOS-Kit/scripts/runner_cleanup.py prepare
+      - name: Compile and test model
+        run: |
+          xcrun --sdk macosx clang -fobjc-arc -Wall -Wextra -I. DeckModel.m tests/model.m -framework Foundation -o "$LIK_JOB_DIR/model"
+          "$LIK_JOB_DIR/model"
+      - name: Cleanup
+        if: always()
+        run: |
+          if [ -n "${LIK_JOB_DIR:-}" ]; then python3 vendor/Legacy-iOS-Kit/scripts/runner_cleanup.py finish; fi
+      - name: Mark hosted checks verified
+        id: verified
+        shell: bash
+        run: echo "ok=true" >> "$GITHUB_OUTPUT"
+
+  mac-native:
+    needs: [mac-hosted]
+    if: ${{ !cancelled() && needs.mac-hosted.result != 'skipped' && needs.mac-hosted.outputs.verified != 'true' && ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event.action != 'closed' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'Release' && github.event.pull_request.head.ref == 'Development' && github.event.pull_request.head.repo.full_name == github.repository))) }}
     runs-on: [self-hosted, macOS]
     timeout-minutes: 20
     steps:
@@ -35,8 +67,61 @@ jobs:
         if: always()
         run: |
           if [ -n "${LIK_JOB_DIR:-}" ]; then python3 vendor/Legacy-iOS-Kit/scripts/runner_cleanup.py finish; fi
-  armv7-smoke:
+
+  armv7-hosted:
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event.action != 'closed' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'Release' && github.event.pull_request.head.ref == 'Development' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-22.04
+    continue-on-error: true
+    outputs:
+      verified: ${{ steps.verified.outputs.ok }}
+    timeout-minutes: 40
+    steps:
+      - name: Install prerequisites on disposable hosted runner
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential fakeroot rsync curl perl git xz-utils file dpkg-dev libxml2 libtinfo5
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify pinned shared kit
+        run: python3 scripts/verify_kit_snapshot.py
+      - name: Prepare isolated workspace
+        run: |
+          export LIK_JOB_DIR="$RUNNER_TEMP/lik-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-armv7-smoke"
+          echo "LIK_JOB_DIR=$LIK_JOB_DIR" >> "$GITHUB_ENV"
+          python3 vendor/Legacy-iOS-Kit/scripts/runner_cleanup.py prepare
+      - name: Install isolated toolchain
+        run: bash vendor/Legacy-iOS-Kit/scripts/setup_linux.sh
+      - name: Build
+        run: |
+          mkdir "$LIK_JOB_DIR/source"
+          git archive HEAD | tar -x -C "$LIK_JOB_DIR/source"
+          if [ "$GITHUB_REF" = refs/heads/Release ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            sed -i -E "s/^(Version: .*)$/\1+r${GITHUB_RUN_NUMBER}/" "$LIK_JOB_DIR/source/control"
+          fi
+          make -C "$LIK_JOB_DIR/source" package FINALPACKAGE=1 THEOS_PACKAGE_FORMAT=deb THEOS_PACKAGE_COMPRESSION=gzip
+      - name: Verify
+        run: python3 vendor/Legacy-iOS-Kit/scripts/verify_package.py "$LIK_JOB_DIR"/source/packages/*.deb --package uk.co.ryvor.wirelessdeck --app WirelessDeck
+      - uses: actions/upload-artifact@v4
+        with:
+          overwrite: true
+          name: WirelessDeck-iphoneos-arm
+          path: ${{ env.LIK_JOB_DIR }}/source/packages/*.deb
+          if-no-files-found: error
+          retention-days: 7
+      - name: Cleanup
+        if: always()
+        run: |
+          if [ -n "${LIK_JOB_DIR:-}" ]; then python3 vendor/Legacy-iOS-Kit/scripts/runner_cleanup.py finish; fi
+      - name: Mark hosted checks verified
+        id: verified
+        shell: bash
+        run: echo "ok=true" >> "$GITHUB_OUTPUT"
+
+  armv7-smoke:
+    needs: [armv7-hosted]
+    if: ${{ !cancelled() && needs.armv7-hosted.result != 'skipped' && needs.armv7-hosted.outputs.verified != 'true' && ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event.action != 'closed' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'Release' && github.event.pull_request.head.ref == 'Development' && github.event.pull_request.head.repo.full_name == github.repository))) }}
     runs-on: [self-hosted, Linux]
     timeout-minutes: 40
     steps:
@@ -64,6 +149,7 @@ jobs:
         run: python3 vendor/Legacy-iOS-Kit/scripts/verify_package.py "$LIK_JOB_DIR"/source/packages/*.deb --package uk.co.ryvor.wirelessdeck --app WirelessDeck
       - uses: actions/upload-artifact@v4
         with:
+          overwrite: true
           name: WirelessDeck-iphoneos-arm
           path: ${{ env.LIK_JOB_DIR }}/source/packages/*.deb
           if-no-files-found: error
@@ -73,9 +159,34 @@ jobs:
         run: |
           if [ -n "${LIK_JOB_DIR:-}" ]; then python3 vendor/Legacy-iOS-Kit/scripts/runner_cleanup.py finish; fi
 
+  verified-build:
+    needs: [mac-hosted, mac-native, armv7-hosted, armv7-smoke]
+    if: ${{ !cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event.action != 'closed' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'Release' && github.event.pull_request.head.ref == 'Development' && github.event.pull_request.head.repo.full_name == github.repository))) }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Require a verified result for each platform
+        env:
+          MAC_HOSTED: ${{ needs.mac-hosted.outputs.verified }}
+          MAC_FALLBACK: ${{ needs.mac-native.result }}
+          ARM_HOSTED: ${{ needs.armv7-hosted.outputs.verified }}
+          ARM_FALLBACK: ${{ needs.armv7-smoke.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$MAC_HOSTED" != true && "$MAC_FALLBACK" != success ]]; then
+            echo "::error::Neither macOS build path passed."
+            exit 1
+          fi
+          if [[ "$ARM_HOSTED" != true && "$ARM_FALLBACK" != success ]]; then
+            echo "::error::Neither ARMv7 build path passed."
+            exit 1
+          fi
+          echo "Both platforms verified."
+
   publish-release:
     if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'Release' && github.event.pull_request.head.ref == 'Development' && github.event.pull_request.head.repo.full_name == github.repository
-    needs: [mac-native, armv7-smoke]
+    needs: [verified-build]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
