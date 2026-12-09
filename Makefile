@@ -9,6 +9,7 @@ include $(LIK_ROOT)/kit.mk
 WirelessDeck_FILES = main.m DeckModel.m $(LIK_FILES)
 WirelessDeck_FRAMEWORKS = UIKit QuartzCore $(LIK_FRAMEWORKS)
 WirelessDeck_CFLAGS = $(LIK_CFLAGS) -marm -fno-optimize-sibling-calls
-WirelessDeck_LDFLAGS = -lc++
+# Avoid the legacy ld64 identical-code folding crash on ARMv7.
+WirelessDeck_LDFLAGS = -lc++ -Wl,-no_deduplicate
 WirelessDeck_INSTALL_PATH = /Applications
 include $(THEOS_MAKE_PATH)/application.mk
