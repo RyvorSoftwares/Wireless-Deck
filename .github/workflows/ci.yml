@@ -1,0 +1,71 @@
+name: Wireless Deck CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: wireless-deck-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac-native:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, macOS]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.LEGACY_KIT_TOKEN || github.token }}
+          persist-credentials: false
+      - name: Prepare isolated workspace
+        run: |
+          export LIK_JOB_DIR="$RUNNER_TEMP/lik-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB"
+          echo "LIK_JOB_DIR=$LIK_JOB_DIR" >> "$GITHUB_ENV"
+          python3 vendor/Legacy-iOS-Kit/scripts/runner_cleanup.py prepare
+      - name: Compile and test model
+        run: |
+          xcrun --sdk macosx clang -fobjc-arc -Wall -Wextra -I. DeckModel.m tests/model.m -framework Foundation -o "$LIK_JOB_DIR/model"
+          "$LIK_JOB_DIR/model"
+      - name: Cleanup
+        if: always()
+        run: |
+          if [ -n "${LIK_JOB_DIR:-}" ]; then python3 vendor/Legacy-iOS-Kit/scripts/runner_cleanup.py finish; fi
+  armv7-smoke:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Linux]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.LEGACY_KIT_TOKEN || github.token }}
+          persist-credentials: false
+      - name: Prepare isolated workspace
+        run: |
+          export LIK_JOB_DIR="$RUNNER_TEMP/lik-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB"
+          echo "LIK_JOB_DIR=$LIK_JOB_DIR" >> "$GITHUB_ENV"
+          python3 vendor/Legacy-iOS-Kit/scripts/runner_cleanup.py prepare
+      - name: Install isolated toolchain
+        run: bash vendor/Legacy-iOS-Kit/scripts/setup_linux.sh
+      - name: Build
+        run: |
+          mkdir "$LIK_JOB_DIR/source"
+          git archive HEAD | tar -x -C "$LIK_JOB_DIR/source"
+          mkdir -p "$LIK_JOB_DIR/source/vendor/Legacy-iOS-Kit"
+          git -C vendor/Legacy-iOS-Kit archive HEAD | tar -x -C "$LIK_JOB_DIR/source/vendor/Legacy-iOS-Kit"
+          make -C "$LIK_JOB_DIR/source" package FINALPACKAGE=1 THEOS_PACKAGE_FORMAT=deb THEOS_PACKAGE_COMPRESSION=gzip
+      - name: Verify
+        run: python3 vendor/Legacy-iOS-Kit/scripts/verify_package.py "$LIK_JOB_DIR"/source/packages/*.deb --package uk.co.ryvor.wirelessdeck --app WirelessDeck
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WirelessDeck-iphoneos-arm
+          path: ${{ env.LIK_JOB_DIR }}/source/packages/*.deb
+          if-no-files-found: error
+          retention-days: 7
+      - name: Cleanup
+        if: always()
+        run: |
+          if [ -n "${LIK_JOB_DIR:-}" ]; then python3 vendor/Legacy-iOS-Kit/scripts/runner_cleanup.py finish; fi

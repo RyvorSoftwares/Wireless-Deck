@@ -1,0 +1,9 @@
+Package: uk.co.ryvor.wirelessdeck
+Name: Wireless Deck
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Customisable wireless control surface for legacy iPad.
+Maintainer: Ryvor Softwares
+Author: Ryvor Softwares
+Section: Applications
+Depends: firmware (>= 9.0), firmware (<< 11.0)
