@@ -1,0 +1,17 @@
+{
+  "repository": "RyvorSoftwares/Legacy-iOS-Kit",
+  "commit": "26695a4376e5c1e9654a0ff3419da8fcf1656c6c",
+  "files": {
+    "src/LIKCore.m": "adc101bd3e374c21b293a315a2875e60a597c599",
+    "src/LIKSecrets.m": "ac7b1d836d83edaabc7f67fbd10b603060205ba8",
+    "src/LIKNetwork.m": "cf0ba15c882e745d5093c5e319b70fca132c5583",
+    "include/LIKCore.h": "f6f44f6c212737e2215c9e90b5193be84ad00c7a",
+    "include/LIKNetwork.h": "a2dc154db74203cdfed649a299da5a333ea4b5e7",
+    "include/LIKSecrets.h": "4128eefc7d192d161058a9ef13d47e78e4a2990a",
+    "kit.mk": "5255f8c31443badce3c639024ef174b373697377",
+    "scripts/runner_cleanup.py": "0ca86f4eb00107ee85ecfcefcfddc84699479447",
+    "scripts/setup_linux.sh": "1f8cc29cc4f5a95eb67ea4d7df7e8623c71fc59a",
+    "scripts/setup_compat_linux.sh": "0c3c21652b810b644036fc5700bb857699d179f1",
+    "scripts/verify_package.py": "6049db9e72327d386547917056ab6a5f1d338278"
+  }
+}

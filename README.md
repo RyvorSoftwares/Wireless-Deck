@@ -13,12 +13,15 @@ Native Objective-C/UIKit control surface for rootful iOS 9 / ARMv7 (iPad 2). Ind
 - No automatic retries; commands are not queued offline. A timeout may mean the command executed but its reply was lost.
 
 ## Build
-Pinned source-linked Legacy iOS Kit submodule. Set up access to the private kit, run git submodule update --init, use Theos with iOS 9.3 SDK, then:
+Pinned source-linked Legacy iOS Kit snapshot in vendor/Legacy-iOS-Kit. No cross-repository authentication is needed during builds. Use Theos with iOS 9.3 SDK, then:
 ```sh
 make package FINALPACKAGE=1 THEOS_PACKAGE_FORMAT=deb THEOS_PACKAGE_COMPRESSION=gzip
 python3 vendor/Legacy-iOS-Kit/scripts/verify_package.py packages/*.deb --package uk.co.ryvor.wirelessdeck --app WirelessDeck
 ```
-CI uses self-hosted macOS for Foundation tests and Linux for ARMv7 packaging. Configure repository secret LEGACY_KIT_TOKEN with read-only access to both repos for checkout. No automatic Zebra publication. Verify on iPad before distribution.
+CI uses self-hosted macOS for Foundation tests and Linux for ARMv7 packaging. No automatic Zebra publication. Verify on iPad before distribution.
+
+## Shared kit updates
+The upstream source of truth is RyvorSoftwares/Legacy-iOS-Kit. The consumer carries only the unmodified modules and build helpers it uses, pinned to an exact commit in vendor/Legacy-iOS-Kit/UPSTREAM.json. CI verifies the Git blob hash of every snapshot file. To update, copy the listed files from a reviewed upstream commit, update their blob hashes and commit pin together in a PR, then run CI and test on the iPad. Do not edit the copied kit sources here. No credentials, SDKs or binaries are vendored.
 
 ## Next phases
 1. Native deck, per-page layouts, editable buttons, manual endpoints (this PR).
