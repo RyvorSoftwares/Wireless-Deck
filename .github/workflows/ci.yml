@@ -10,7 +10,7 @@ permissions:
   contents: read
 concurrency:
   group: hosted-first-${{ github.event_name }}-wireless-deck-${{ github.ref }}-${{ github.event.action == 'closed' && github.run_id || 'ci' }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event.action != 'closed' }}
 jobs:
   mac-hosted:
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event.action != 'closed' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'Release' && github.event.pull_request.head.ref == 'Development' && github.event.pull_request.head.repo.full_name == github.repository))
@@ -100,7 +100,23 @@ jobs:
           if [ "$GITHUB_REF" = refs/heads/Release ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             sed -i -E "s/^(Version: .*)$/\1+r${GITHUB_RUN_NUMBER}/" "$LIK_JOB_DIR/source/control"
           fi
-          make -C "$LIK_JOB_DIR/source" package FINALPACKAGE=1 THEOS_PACKAGE_FORMAT=deb THEOS_PACKAGE_COMPRESSION=gzip
+          # The old sbingner ld64 crashes on this app. Retry with a pinned
+          # Theos-compatible Darwin linker on the disposable Ubuntu 22.04 runner.
+          if ! make -C "$LIK_JOB_DIR/source" package FINALPACKAGE=1 THEOS_PACKAGE_FORMAT=deb THEOS_PACKAGE_COMPRESSION=gzip; then
+            echo "::warning::Legacy build failed; retrying with darwin-tools-linux v2.3.0 ld64."
+            alt="$LIK_JOB_DIR/alternate-linker"
+            mkdir -p "$alt"
+            curl -fL --retry 3 https://github.com/kabiroberai/darwin-tools-linux/releases/download/v2.3.0/darwin-tools-ubuntu22.04.tar.gz -o "$alt/tools.tar.gz"
+            tar -xzf "$alt/tools.tar.gz" -C "$alt"
+            test -x "$alt/linux/iphone/bin/ld"
+            rm -f "$alt/tools.tar.gz"
+            bin="$THEOS/toolchain/linux/iphone/bin"
+            mv "$bin/ld" "$bin/ld.original"
+            printf '%s\n' '#!/usr/bin/env bash' 'exec "$LIK_JOB_DIR/alternate-linker/linux/iphone/bin/ld" "$@"' > "$bin/ld"
+            chmod +x "$bin/ld"
+            make -C "$LIK_JOB_DIR/source" clean
+            make -C "$LIK_JOB_DIR/source" package FINALPACKAGE=1 THEOS_PACKAGE_FORMAT=deb THEOS_PACKAGE_COMPRESSION=gzip
+          fi
       - name: Verify
         run: python3 vendor/Legacy-iOS-Kit/scripts/verify_package.py "$LIK_JOB_DIR"/source/packages/*.deb --package uk.co.ryvor.wirelessdeck --app WirelessDeck
       - uses: actions/upload-artifact@v4
