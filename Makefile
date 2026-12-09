@@ -8,7 +8,9 @@ LIK_MODULES = Core Network Secrets
 include $(LIK_ROOT)/kit.mk
 WirelessDeck_FILES = main.m DeckModel.m $(LIK_FILES)
 WirelessDeck_FRAMEWORKS = UIKit QuartzCore $(LIK_FRAMEWORKS)
-WirelessDeck_CFLAGS = $(LIK_CFLAGS) -marm -fno-optimize-sibling-calls
-WirelessDeck_LDFLAGS = -lc++
+WirelessDeck_CFLAGS = $(LIK_CFLAGS) -marm -fno-optimize-sibling-calls -O0
+# Keep the legacy ARMv7 linker out of deduplication and compact-unwind generation.
+# Verbose link commands help diagnose failures on Linux-hosted ld64.
+WirelessDeck_LDFLAGS = -lc++ -Wl,-no_deduplicate -Wl,-no_compact_unwind -v
 WirelessDeck_INSTALL_PATH = /Applications
 include $(THEOS_MAKE_PATH)/application.mk
